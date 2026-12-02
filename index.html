@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shopping List</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4CAF50">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ShopList">
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        max-width: 650px;
+        margin: 10px auto;
+        background: #f4f6f8;
+        padding: 20px;
+        border-radius: 10px;
+    }
+    h2, h3 { text-align: center; }
+    .input-row { display:flex; gap:8px; margin-bottom:15px; }
+    input[type="text"] {
+        flex:1; padding:8px; border:1px solid #ccc; border-radius:5px;
+    }
+    input[type="number"] {
+        width:60px; padding:8px; border:1px solid #ccc; border-radius:5px;
+    }
+    button {
+        padding:8px 14px; border:none; background:#4CAF50; color:white;
+        border-radius:5px; cursor:pointer;
+    }
+    button:hover { opacity:0.9; }
+    ul { list-style:none; padding:0; }
+    li {
+        display:flex; justify-content:space-between; align-items:center;
+        background:white; padding:10px; margin-bottom:6px; border-radius:6px;
+        box-shadow:0 1px 3px rgba(0,0,0,0.1);
+        gap:8px;
+    }
+    .item-left { display:flex; align-items:center; gap:10px; flex:1; }
+    .remove-btn { background:#e74c3c; }
+    .delete-btn { background:#e74c3c; padding:5px 8px; font-size:0.8em; }
+    .clear-btn { background:#c0392b; }
+    .export-btn { background:#8e44ad; }
+    .sort-btn { background:#2196F3; padding:6px 10px; }
+    .sort-row { display:flex; justify-content:center; gap:8px; margin-bottom:15px; flex-wrap:wrap; }
+    .item-text { flex:1; }
+    .catalog-info { font-size:0.9em; flex:1; }
+    .catalog-info span.meta { color:#777; margin-left:8px; }
+    .qty-input { width:50px; padding:4px; border:1px solid #ccc; border-radius:4px; text-align:center; }
+    hr { border:none; border-top:1px solid #ccc; margin:20px 0; }
+    .history-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+    .list-header { display:flex; justify-content:space-between; align-items:center; }
+</style>
+</head>
+<body>
+
+<div class="list-header">
+    <h2>🛒 Shopping List</h2>
+    <button class="export-btn" onclick="exportList()">⬇ Export .txt</button>
+</div>
+
+<div class="input-row">
+    <input type="text" id="itemInput" placeholder="Add an item..."
+        onkeydown="if(event.key==='Enter') handleAdd()">
+    <input type="number" id="qtyInput" min="1" value="1" title="Quantity">
+    <button onclick="handleAdd()">Add</button>
+</div>
+
+<ul id="itemList"></ul>
+
+<hr>
+
+<div class="history-header">
+    <h3>📋 All Items (History)</h3>
+    <button class="clear-btn" onclick="clearHistory()">Clear All History</button>
+</div>
+
+<div class="sort-row">
+    <button class="sort-btn" onclick="setSortMode('alpha')">A–Z</button>
+    <button class="sort-btn" onclick="setSortMode('lastUsed')">Last Used</button>
+    <button class="sort-btn" onclick="setSortMode('timesUsed')">Times Used</button>
+</div>
+
+<ul id="catalogList"></ul>
+
+<script>
+(function() {
+    let currentList = JSON.parse(localStorage.getItem('shoppingCurrentList') || '[]');
+    let catalog = JSON.parse(localStorage.getItem('shoppingCatalog') || '{}');
+    let sortMode = 'alpha';
+
+    function saveState() {
+        localStorage.setItem('shoppingCurrentList', JSON.stringify(currentList));
+        localStorage.setItem('shoppingCatalog', JSON.stringify(catalog));
+    }
+
+    function capitalizeFirst(str) {
+        str = str.trim();
+        if (!str) return str;
+        return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    function addItemToList(rawName, qty) {
+        const name = capitalizeFirst(rawName);
+        if (name === '') return;
+        qty = parseInt(qty) || 1;
+
+        const exists = currentList.some(i => i.text.toLowerCase() === name.toLowerCase());
+        if (!exists) {
+            currentList.push({text: name, quantity: qty});
+        }
+
+        if (!catalog[name]) {
+            catalog[name] = {timesUsed: 0, lastUsed: null, lastQuantity: qty};
+        }
+        catalog[name].timesUsed += 1;
+        catalog[name].lastUsed = Date.now();
+        catalog[name].lastQuantity = qty;
+
+        saveState();
+        renderCurrentList();
+        renderCatalog();
+    }
+
+    window.handleAdd = function() {
+        const input = document.getElementById('itemInput');
+        const qtyInput = document.getElementById('qtyInput');
+        addItemToList(input.value, qtyInput.value);
+        input.value = '';
+        qtyInput.value = 1;
+        input.focus();
+    }
+
+    window.onItemChecked = function(index) {
+        currentList.splice(index, 1);
+        saveState();
+        renderCurrentList();
+    }
+
+    window.removeItem = function(index) {
+        currentList.splice(index, 1);
+        saveState();
+        renderCurrentList();
+    }
+
+    window.updateQuantity = function(index, value) {
+        const qty = parseInt(value) || 1;
+        currentList[index].quantity = qty;
+        saveState();
+    }
+
+    window.setSortMode = function(mode) {
+        sortMode = mode;
+        renderCatalog();
+    }
+
+    window.addFromCatalog = function(name) {
+        const qty = (catalog[name] && catalog[name].lastQuantity) || 1;
+        addItemToList(name, qty);
+    }
+
+    window.deleteFromHistory = function(name) {
+        if (confirm('Remove "' + name + '" from history?')) {
+            delete catalog[name];
+            saveState();
+            renderCatalog();
+        }
+    }
+
+    window.clearHistory = function() {
+        if (confirm('Clear ALL history? This cannot be undone.')) {
+            catalog = {};
+            saveState();
+            renderCatalog();
+        }
+    }
+
+    window.exportList = function() {
+        if (currentList.length === 0) {
+            alert('Your shopping list is empty — nothing to export.');
+            return;
+        }
+        let lines = [];
+        lines.push('Shopping List - ' + new Date().toLocaleDateString());
+        lines.push('='.repeat(30));
+        currentList.forEach(item => {
+            lines.push('[ ] ' + item.text + '  x' + item.quantity);
+        });
+        const content = lines.join('\n');
+        const blob = new Blob([content], {type: 'text/plain'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'shopping_list_' + new Date().toISOString().slice(0,10) + '.txt';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    function formatDate(ts) {
+        if (!ts) return 'Never';
+        const d = new Date(ts);
+        return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    }
+
+    function renderCurrentList() {
+        const list = document.getElementById('itemList');
+        list.innerHTML = '';
+        currentList.forEach((item, index) => {
+            const li = document.createElement('li');
+            const left = document.createElement('div');
+            left.className = 'item-left';
+
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.onchange = () => onItemChecked(index);
+
+            const span = document.createElement('span');
+            span.textContent = item.text;
+            span.className = 'item-text';
+
+            const qtyInput = document.createElement('input');
+            qtyInput.type = 'number';
+            qtyInput.min = '1';
+            qtyInput.value = item.quantity;
+            qtyInput.className = 'qty-input';
+            qtyInput.onchange = (e) => updateQuantity(index, e.target.value);
+
+            left.appendChild(checkbox);
+            left.appendChild(span);
+            left.appendChild(qtyInput);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.textContent = 'Remove';
+            removeBtn.className = 'remove-btn';
+            removeBtn.onclick = () => removeItem(index);
+
+            li.appendChild(left);
+            li.appendChild(removeBtn);
+            list.appendChild(li);
+        });
+    }
+
+    function renderCatalog() {
+        const list = document.getElementById('catalogList');
+        list.innerHTML = '';
+        let entries = Object.entries(catalog);
+
+        if (sortMode === 'alpha') {
+            entries.sort((a, b) => a[0].localeCompare(b[0]));
+        } else if (sortMode === 'lastUsed') {
+            entries.sort((a, b) => (b[1].lastUsed || 0) - (a[1].lastUsed || 0));
+        } else if (sortMode === 'timesUsed') {
+            entries.sort((a, b) => b[1].timesUsed - a[1].timesUsed);
+        }
+
+        entries.forEach(([name, data]) => {
+            const li = document.createElement('li');
+            const info = document.createElement('span');
+            info.className = 'catalog-info';
+            info.innerHTML = '<strong>' + name + '</strong>' +
+                '<span class="meta">Used: ' + data.timesUsed + '×</span>' +
+                '<span class="meta">Last: ' + formatDate(data.lastUsed) + '</span>';
+
+            const btnGroup = document.createElement('div');
+            btnGroup.style.display = 'flex';
+            btnGroup.style.gap = '6px';
+
+            const addBtn = document.createElement('button');
+            addBtn.textContent = 'Add';
+            addBtn.onclick = () => addFromCatalog(name);
+
+            const deleteBtn = document.createElement('button');
+            deleteBtn.textContent = '✕';
+            deleteBtn.className = 'delete-btn';
+            deleteBtn.title = 'Remove from history';
+            deleteBtn.onclick = () => deleteFromHistory(name);
+
+            btnGroup.appendChild(addBtn);
+            btnGroup.appendChild(deleteBtn);
+
+            li.appendChild(info);
+            li.appendChild(btnGroup);
+            list.appendChild(li);
+        });
+    }
+
+    renderCurrentList();
+    renderCatalog();
+})();
+
+// Register service worker for offline support
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('service-worker.js')
+            .then(() => console.log('Service worker registered.'))
+            .catch(err => console.log('Service worker registration failed:', err));
+    });
+}
+</script>
+</body>
+</html>
