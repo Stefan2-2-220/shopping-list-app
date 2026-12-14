@@ -42,10 +42,8 @@
         gap:8px;
     }
     .item-left { display:flex; align-items:center; gap:10px; flex:1; }
-    .remove-btn { background:#e74c3c; }
     .delete-btn { background:#e74c3c; padding:5px 8px; font-size:0.8em; }
     .clear-btn { background:#c0392b; }
-    .export-btn { background:#8e44ad; }
     .sort-btn { background:#2196F3; padding:6px 10px; }
     .sort-row { display:flex; justify-content:center; gap:8px; margin-bottom:15px; flex-wrap:wrap; }
     .item-text { flex:1; }
@@ -54,15 +52,11 @@
     .qty-input { width:50px; padding:4px; border:1px solid #ccc; border-radius:4px; text-align:center; }
     hr { border:none; border-top:1px solid #ccc; margin:20px 0; }
     .history-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
-    .list-header { display:flex; justify-content:space-between; align-items:center; }
 </style>
 </head>
 <body>
 
-<div class="list-header">
-    <h2>🛒 Shopping List</h2>
-    <button class="export-btn" onclick="exportList()">⬇ Export .txt</button>
-</div>
+<h2>🛒 Shopping List</h2>
 
 <div class="input-row">
     <input type="text" id="itemInput" placeholder="Add an item..."
@@ -136,13 +130,8 @@
         input.focus();
     }
 
+    // Checking the box means "purchased" -> remove from active list
     window.onItemChecked = function(index) {
-        currentList.splice(index, 1);
-        saveState();
-        renderCurrentList();
-    }
-
-    window.removeItem = function(index) {
         currentList.splice(index, 1);
         saveState();
         renderCurrentList();
@@ -180,29 +169,6 @@
         }
     }
 
-    window.exportList = function() {
-        if (currentList.length === 0) {
-            alert('Your shopping list is empty — nothing to export.');
-            return;
-        }
-        let lines = [];
-        lines.push('Shopping List - ' + new Date().toLocaleDateString());
-        lines.push('='.repeat(30));
-        currentList.forEach(item => {
-            lines.push('[ ] ' + item.text + '  x' + item.quantity);
-        });
-        const content = lines.join('\n');
-        const blob = new Blob([content], {type: 'text/plain'});
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'shopping_list_' + new Date().toISOString().slice(0,10) + '.txt';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    }
-
     function formatDate(ts) {
         if (!ts) return 'Never';
         const d = new Date(ts);
@@ -236,13 +202,8 @@
             left.appendChild(span);
             left.appendChild(qtyInput);
 
-            const removeBtn = document.createElement('button');
-            removeBtn.textContent = 'Remove';
-            removeBtn.className = 'remove-btn';
-            removeBtn.onclick = () => removeItem(index);
-
             li.appendChild(left);
-            li.appendChild(removeBtn);
+            // No remove button here anymore -- checkbox handles removal
             list.appendChild(li);
         });
     }
@@ -277,7 +238,7 @@
             addBtn.onclick = () => addFromCatalog(name);
 
             const deleteBtn = document.createElement('button');
-            deleteBtn.textContent = '✕';
+            deleteBtn.textContent = '✕ Remove';
             deleteBtn.className = 'delete-btn';
             deleteBtn.title = 'Remove from history';
             deleteBtn.onclick = () => deleteFromHistory(name);
@@ -295,7 +256,6 @@
     renderCatalog();
 })();
 
-// Register service worker for offline support
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('service-worker.js')
